@@ -1,37 +1,19 @@
-<script setup>
-import { ref, onMounted } from 'vue'
-
-const message = ref('')
-const status = ref('')
-const error = ref('')
-const loading = ref(true)
-
-onMounted(async () => {
-  try {
-    const res = await fetch('/api/hello')
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status} - ${res.statusText}`)
-    }
-    const data = await res.json()
-    message.value = data.message
-    status.value = data.status === 'success' ? 'Connected' : data.status
-  } catch (err) {
-    error.value = err.message || 'Failed to connect'
-    status.value = 'Disconnected'
-  } finally {
-    loading.value = false
-  }
-})
-</script>
-
 <template>
-  <main style="font-family: system-ui, sans-serif; padding: 2rem;">
-    <p>Vue 3 + Vite + Go</p>
-    <p v-if="loading">Loading...</p>
-    <p v-else-if="error">Error: {{ error }}</p>
-    <template v-else>
-      <h1>{{ message }}</h1>
-      <p>Backend Status: {{ status }}</p>
-    </template>
-  </main>
+  <div class="min-h-screen bg-white text-slate-800">
+    <header class="border-b border-slate-200">
+      <nav class="mx-auto flex max-w-4xl items-center justify-between px-6 py-4">
+        <RouterLink to="/" class="text-lg font-bold text-slate-900">amit-webdev</RouterLink>
+        <div class="flex gap-6 text-sm font-medium text-slate-600">
+          <RouterLink to="/" active-class="text-blue-600 font-semibold">Home</RouterLink>
+          <RouterLink to="/learn" active-class="text-blue-600 font-semibold">Learn Go</RouterLink>
+          <RouterLink to="/about" active-class="text-blue-600 font-semibold">About</RouterLink>
+          <RouterLink to="/contact" active-class="text-blue-600 font-semibold">Contact</RouterLink>
+        </div>
+      </nav>
+    </header>
+
+    <main class="mx-auto max-w-4xl px-6 py-10">
+      <RouterView />
+    </main>
+  </div>
 </template>
