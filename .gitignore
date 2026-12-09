@@ -1,0 +1,20 @@
+# OS & Editor
+.DS_Store
+.vscode/
+.idea/
+
+# Node / Frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Go / Backend
+backend/tmp/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
