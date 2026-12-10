@@ -7,11 +7,13 @@ order: 1
 Our first program will print the classic “hello world” message. Here’s the full source code.
 
 Run codeCopy code
+```go static
 package main
 import "fmt"
 func main() {
     fmt.Println("hello world")
 }
+```
 To run the program, put the code in hello-world.go and use go run.
 
 $ go run hello-world.go

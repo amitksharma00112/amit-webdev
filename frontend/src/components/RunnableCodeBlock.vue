@@ -23,6 +23,9 @@ const isError = ref(false)
 const isRunning = ref(false)
 const durationMs = ref(null)
 
+const copiedCode = ref('')
+const copiedOutput = ref('')
+
 const textareaRef = ref(null)
 const preRef = ref(null)
 
@@ -39,6 +42,52 @@ function syncScroll() {
   if (!textareaRef.value || !preRef.value) return
   preRef.value.scrollTop = textareaRef.value.scrollTop
   preRef.value.scrollLeft = textareaRef.value.scrollLeft
+}
+
+// Clipboard API only works on https / localhost, so fall back to execCommand
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // fall through to the legacy method
+    }
+  }
+
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.top = '0'
+    ta.style.left = '0'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.focus()
+    ta.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch {
+    return false
+  }
+}
+
+async function copyCode() {
+  const ok = await copyText(editableCode.value || '')
+  copiedCode.value = ok ? 'Copied!' : 'Failed'
+  setTimeout(() => {
+    copiedCode.value = ''
+  }, 1500)
+}
+
+async function copyOutput() {
+  const ok = await copyText(output.value || '')
+  copiedOutput.value = ok ? 'Copied!' : 'Failed'
+  setTimeout(() => {
+    copiedOutput.value = ''
+  }, 1500)
 }
 
 watch(
@@ -119,6 +168,13 @@ onMounted(() => {
       <div class="flex items-center gap-2">
         <button
           type="button"
+          @click="copyCode"
+          class="rounded border border-slate-700 bg-slate-800/70 px-2 py-0.5 text-[11px] font-medium text-slate-300 transition hover:bg-slate-700 hover:text-white"
+        >
+          {{ copiedCode || 'Copy' }}
+        </button>
+        <button
+          type="button"
           @click="resetCode"
           class="rounded border border-slate-700 bg-slate-800/70 px-2 py-0.5 text-[11px] font-medium text-slate-300 transition hover:bg-slate-700 hover:text-white"
         >
@@ -165,7 +221,17 @@ onMounted(() => {
         >
           {{ isError ? 'Error / Stderr' : 'Output' }}
         </span>
-        <span class="text-[11px] text-slate-500">Ctrl/Cmd + Enter to run</span>
+        <div class="flex items-center gap-3">
+          <span class="text-[11px] text-slate-500">Ctrl/Cmd + Enter to run</span>
+          <button
+            type="button"
+            :disabled="isRunning || !output"
+            @click="copyOutput"
+            class="rounded border border-slate-700 bg-slate-800/70 px-2 py-0.5 text-[11px] font-medium text-slate-300 transition hover:bg-slate-700 hover:text-white disabled:opacity-50"
+          >
+            {{ copiedOutput || 'Copy' }}
+          </button>
+        </div>
       </div>
 
       <pre

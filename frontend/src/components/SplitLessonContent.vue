@@ -3,43 +3,6 @@ import { computed } from 'vue'
 import { renderSplitMarkdown } from '../utils/markdown'
 import RunnableCodeBlock from './RunnableCodeBlock.vue'
 
-
-function extractYouTubeId(rawUrl = '') {
-  const str = String(rawUrl).trim()
-  if (!str) return ''
-
-  // Direct 11-char ID fallback
-  if (/^[a-zA-Z0-9_-]{11}$/.test(str)) {
-    return str
-  }
-
-  try {
-    const url = new URL(str)
-    const host = url.hostname.replace(/^www\./, '')
-
-    if (host === 'youtu.be') {
-      const id = url.pathname.split('/').filter(Boolean)[0] || ''
-      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : ''
-    }
-
-    if (host.endsWith('youtube.com')) {
-      const vParam = url.searchParams.get('v')
-      if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) return vParam
-
-      const parts = url.pathname.split('/').filter(Boolean)
-      const idx = parts.findIndex((p) => ['embed', 'v', 'shorts', 'live'].includes(p))
-      if (idx !== -1 && parts[idx + 1] && /^[a-zA-Z0-9_-]{11}$/.test(parts[idx + 1])) {
-        return parts[idx + 1]
-      }
-    }
-  } catch {
-    return ''
-  }
-
-  return ''
-}
-
-
 const props = defineProps({
   markdown: {
     type: String,
@@ -49,17 +12,68 @@ const props = defineProps({
 
 const rows = computed(() => renderSplitMarkdown(props.markdown))
 
+function decodeCopyPayload(b64 = '') {
+  const binary = atob(b64)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i)
+  }
+  return new TextDecoder().decode(bytes)
+}
+
+// Clipboard API only works on https / localhost, so fall back to execCommand
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // fall through to the legacy method
+    }
+  }
+
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.top = '0'
+    ta.style.left = '0'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.focus()
+    ta.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch {
+    return false
+  }
+}
+
 async function onContentClick(e) {
   const btn = e.target.closest('[data-copy-code]')
   if (!btn) return
 
-  const card = btn.closest('.group')
-  const body = card?.lastElementChild
-  if (!body) return
+  const b64 = btn.getAttribute('data-copy-b64')
+  let textToCopy = ''
 
-  await navigator.clipboard.writeText(body.innerText.trim())
-  const original = btn.textContent
-  btn.textContent = 'Copied!'
+  try {
+    if (b64) {
+      textToCopy = decodeCopyPayload(b64)
+    } else {
+      const card = btn.closest('.group')
+      const body = card?.lastElementChild
+      textToCopy = body?.innerText?.trim() || ''
+    }
+  } catch {
+    textToCopy = ''
+  }
+
+  const ok = await copyText(textToCopy)
+  const original = btn.dataset.originalLabel || btn.textContent
+  btn.dataset.originalLabel = original
+  btn.textContent = ok ? 'Copied!' : 'Failed'
   setTimeout(() => {
     btn.textContent = original
   }, 1500)
@@ -85,7 +99,7 @@ async function onContentClick(e) {
       <!-- Right (~55%): Runnable Go Block / Multi-Command + Multi-Line Output Block -->
       <div
         v-if="row.codeBlock"
-        class="min-w-0"
+        class="min-w-0 [tab-size:4]"
         :class="row.proseHtml ? 'lg:sticky lg:top-20' : ''"
       >
         <RunnableCodeBlock

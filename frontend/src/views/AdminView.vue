@@ -36,10 +36,71 @@ const lessonForm = ref({
 
 const showPreview = ref(true)
 const editorTextarea = ref(null)
+const highlightOverlay = ref(null)
+
+const GO_SNIPPET_BODY = `package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("hello")\n}`
+const OUTPUT_SNIPPET_BODY = `$ go run main.go\nhello`
 
 const selectedCourse = computed(() =>
   courses.value.find((c) => c.slug === selectedCourseSlug.value) || null
 )
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+// Highlight inline `code` spans in a single (non-fenced) line
+function highlightInlineLine(line) {
+  let out = ''
+  let last = 0
+  for (const m of line.matchAll(/(?<!`)`([^`]+)`(?!`)/g)) {
+    out += escapeHtml(line.slice(last, m.index))
+    out += `<mark class="rounded bg-amber-200/85 font-semibold text-rose-700">\`${escapeHtml(m[1])}\`</mark>`
+    last = m.index + m[0].length
+  }
+  return out + escapeHtml(line.slice(last))
+}
+
+// Fenced ``` blocks are skipped, only inline code gets highlighted
+const highlightedTextareaHtml = computed(() => {
+  const raw = (lessonForm.value.content || '').replace(/\r\n/g, '\n')
+  let inFence = false
+  let fenceStatic = false
+  const html = raw
+    .split('\n')
+    .map((line) => {
+      const fence = line.match(/^\s*```(.*)$/)
+      if (fence) {
+        if (!inFence) {
+          inFence = true
+          fenceStatic = /\bstatic\b/.test(fence[1])
+        } else {
+          inFence = false
+          fenceStatic = false
+        }
+        return escapeHtml(line)
+      }
+      if (inFence) {
+        // "static" blocks (non-runnable, copy-only) get the same amber highlight in the editor
+        return fenceStatic
+          ? `<mark class="rounded bg-amber-200/85 font-semibold text-rose-700">${escapeHtml(line)}</mark>`
+          : escapeHtml(line)
+      }
+      return highlightInlineLine(line)
+    })
+    .join('\n')
+  return html + (raw.endsWith('\n') ? ' ' : '')
+})
+
+function syncTextareaScroll() {
+  if (!editorTextarea.value || !highlightOverlay.value) return
+  highlightOverlay.value.scrollTop = editorTextarea.value.scrollTop
+  highlightOverlay.value.scrollLeft = editorTextarea.value.scrollLeft
+}
 
 function notify(msg, isErr = false) {
   statusMsg.value = msg
@@ -268,16 +329,164 @@ async function deleteLesson(courseSlug, lessonSlug) {
   }
 }
 
-function insertSnippet(snippet) {
+function insertOrWrap(prefix, suffix = '', fallbackText = 'code') {
   const el = editorTextarea.value
+  const text = (lessonForm.value.content || '').replace(/\r\n/g, '\n')
+
   if (!el) {
-    lessonForm.value.content += '\n\n' + snippet
+    lessonForm.value.content = `${text}\n\n${prefix}${fallbackText}${suffix}`
     return
   }
-  const start = el.selectionStart
-  const end = el.selectionEnd
-  const text = lessonForm.value.content
-  lessonForm.value.content = text.slice(0, start) + snippet + text.slice(end)
+
+  const start = el.selectionStart ?? text.length
+  const end = el.selectionEnd ?? text.length
+  const selected = text.slice(start, end)
+  const body = selected.length > 0 ? selected : fallbackText
+
+  const inserted = `${prefix}${body}${suffix}`
+  lessonForm.value.content = text.slice(0, start) + inserted + text.slice(end)
+
+  requestAnimationFrame(() => {
+    el.focus()
+    const newStart = start + prefix.length
+    const newEnd = newStart + body.length
+    el.setSelectionRange(newStart, newEnd)
+    syncTextareaScroll()
+  })
+}
+
+// Wraps selection as inline `code` in place (never creates a fenced/runnable block).
+// cmdPrefix: e.g. '$ ' for inline commands.
+function wrapInlineCode(cmdPrefix = '', fallbackText = 'code') {
+  const el = editorTextarea.value
+  const text = (lessonForm.value.content || '').replace(/\r\n/g, '\n')
+
+  if (!el) {
+    lessonForm.value.content = `${text}\n\n\`${cmdPrefix}${fallbackText}\``
+    return
+  }
+
+  const start = el.selectionStart ?? text.length
+  const end = el.selectionEnd ?? text.length
+  const selected = text.slice(start, end)
+
+  // Toggle: if a static block is selected (```go static ... ```), unwrap it
+  const staticMatch = !cmdPrefix && selected.match(/^```go static\n([\s\S]*?)\n```\s*$/)
+  if (staticMatch) {
+    const inner = staticMatch[1]
+    lessonForm.value.content = text.slice(0, start) + inner + text.slice(end)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(start, start + inner.length)
+      syncTextareaScroll()
+    })
+    return
+  }
+
+  // Multi-line selection -> ONE static (non-runnable) code block.
+  // Indentation is preserved, the preview shows a Copy button, and it is never runnable.
+  const trimmedSel = selected.replace(/\n+$/, '')
+  if (!cmdPrefix && trimmedSel.includes('\n')) {
+    const rest = selected.slice(trimmedSel.length)
+    const before = start > 0 && text[start - 1] !== '\n' ? '\n' : ''
+    const after = rest === '' && end < text.length && text[end] !== '\n' ? '\n' : ''
+    const block = `\`\`\`go static\n${trimmedSel}\n\`\`\``
+
+    lessonForm.value.content =
+      text.slice(0, start) + before + block + rest + after + text.slice(end)
+
+    requestAnimationFrame(() => {
+      el.focus()
+      const blockStart = start + before.length
+      el.setSelectionRange(blockStart, blockStart + block.length)
+      syncTextareaScroll()
+    })
+    return
+  }
+
+  // Toggle: if already `code` is selected, remove the backticks
+  if (
+    !cmdPrefix &&
+    selected.length > 2 &&
+    selected.startsWith('`') &&
+    selected.endsWith('`') &&
+    !selected.startsWith('```')
+  ) {
+    const inner = selected.slice(1, -1)
+    lessonForm.value.content = text.slice(0, start) + inner + text.slice(end)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(start, start + inner.length)
+      syncTextareaScroll()
+    })
+    return
+  }
+
+  const body = selected.length > 0 ? selected : fallbackText
+
+  // Each line becomes its own inline code span
+  const wrapped = body
+    .split('\n')
+    .map((line) => {
+      const m = line.match(/^(\s*)(.*?)(\s*)$/)
+      if (!m || !m[2]) return line
+      return `\`${m[1]}${cmdPrefix}${m[2]}\`${m[3]}`
+    })
+    .join('\n')
+
+  lessonForm.value.content = text.slice(0, start) + wrapped + text.slice(end)
+
+  requestAnimationFrame(() => {
+    el.focus()
+    el.setSelectionRange(start, start + wrapped.length)
+    syncTextareaScroll()
+  })
+}
+
+function handleTabKey(e) {
+  const el = editorTextarea.value
+  if (!el) return
+
+  const start = el.selectionStart ?? 0
+  const end = el.selectionEnd ?? 0
+  const text = (lessonForm.value.content || '').replace(/\r\n/g, '\n')
+  const tabUnit = '\t'
+
+  lessonForm.value.content = text.slice(0, start) + tabUnit + text.slice(end)
+
+  requestAnimationFrame(() => {
+    el.focus()
+    const nextPos = start + tabUnit.length
+    el.setSelectionRange(nextPos, nextPos)
+    syncTextareaScroll()
+  })
+}
+
+function handlePaste(e) {
+  const clipboardText = e.clipboardData?.getData('text/plain')
+  if (clipboardText == null) return
+
+  e.preventDefault()
+
+  const el = editorTextarea.value
+  const normalized = clipboardText.replace(/\r\n/g, '\n')
+  if (!el) {
+    lessonForm.value.content = (lessonForm.value.content || '') + normalized
+    return
+  }
+
+  const start = el.selectionStart ?? 0
+  const end = el.selectionEnd ?? 0
+  const text = (lessonForm.value.content || '').replace(/\r\n/g, '\n')
+
+  lessonForm.value.content = text.slice(0, start) + normalized + text.slice(end)
+
+  requestAnimationFrame(() => {
+    el.focus()
+    const nextPos = start + normalized.length
+    el.setSelectionRange(nextPos, nextPos)
+    syncTextareaScroll()
+  })
 }
 
 onMounted(async () => {
@@ -350,9 +559,9 @@ onMounted(async () => {
     </div>
 
     <!-- Top Row: Scrollable Collapsible Sidebar + Markdown Editor Box -->
-    <div class="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[290px_1fr]">
+    <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[290px_1fr]">
       <!-- Collapsible & Scrollable Sidebar -->
-      <aside class="flex max-h-[520px] flex-col overflow-y-auto rounded-xl border border-slate-200 bg-white p-3.5">
+      <aside class="flex max-h-[680px] flex-col overflow-y-auto rounded-xl border border-slate-200 bg-white p-3.5">
         <div class="mb-2 flex items-center justify-between px-1">
           <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Courses ({{ courses.length }})
@@ -441,7 +650,7 @@ onMounted(async () => {
       </aside>
 
       <!-- Main Editor Area -->
-      <div class="flex max-h-[520px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-5">
+      <div class="flex flex-col rounded-xl border border-slate-200 bg-white p-5">
         <!-- Course Form -->
         <form v-if="mode === 'course'" @submit.prevent="saveCourse" class="max-w-xl space-y-4 overflow-y-auto">
           <h2 class="text-base font-bold text-slate-900">Course Details</h2>
@@ -496,7 +705,7 @@ onMounted(async () => {
         </form>
 
         <!-- Lesson Form -->
-        <div v-else class="flex min-h-0 flex-1 flex-col gap-3">
+        <div v-else class="flex flex-col gap-3">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div class="sm:col-span-2">
               <label class="block text-xs font-medium text-slate-600">Lesson Title</label>
@@ -529,11 +738,55 @@ onMounted(async () => {
           <!-- Snippet Toolbar -->
           <div class="flex flex-wrap items-center justify-between gap-2 border-y border-slate-200 py-2">
             <div class="flex flex-wrap gap-1.5">
-              <button type="button" @click="insertSnippet('\n## Heading\n')" class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">+ Heading</button>
-              <button type="button" @click="insertSnippet('\n```go\npackage main\n\nimport &quot;fmt&quot;\n\nfunc main() {\n\tfmt.Println(&quot;hello&quot;)\n}\n```\n')" class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">+ Go Code</button>
-              <button type="button" @click="insertSnippet('\n```output\n$ go run main.go\nhello\n```\n')" class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">+ Cmd / Output</button>
-              <button type="button" @click="insertSnippet('\n![Caption](https://example.com/img.png)\n')" class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">+ Image</button>
-              <button type="button" @click="insertSnippet('\n@[youtube](https://www.youtube.com/watch?v=YS4e4q9oBaU)\n')" class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50">+ YouTube</button>
+              <button
+                type="button"
+                @click="insertOrWrap('\n## ', '\n', 'Heading')"
+                class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
+              >
+                + Heading
+              </button>
+              <button
+                type="button"
+                @click="wrapInlineCode()"
+                class="rounded border border-sky-300 bg-sky-50/60 px-2 py-1 text-xs font-medium text-sky-800 hover:bg-sky-100/70"
+              >
+                + Inline Code
+              </button>
+              <button
+                type="button"
+                @click="wrapInlineCode('$ ', 'go run main.go')"
+                class="rounded border border-emerald-300 bg-emerald-50/60 px-2 py-1 text-xs font-medium text-emerald-800 hover:bg-emerald-100/70"
+              >
+                + Inline Cmd
+              </button>
+              <button
+                type="button"
+                @click="insertOrWrap('\n```go\n', '\n```\n', GO_SNIPPET_BODY)"
+                class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
+              >
+                + Go Code
+              </button>
+              <button
+                type="button"
+                @click="insertOrWrap('\n```output\n', '\n```\n', OUTPUT_SNIPPET_BODY)"
+                class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
+              >
+                + Cmd / Output
+              </button>
+              <button
+                type="button"
+                @click="insertOrWrap('\n![', '](https://example.com/img.png)\n', 'Caption')"
+                class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
+              >
+                + Image
+              </button>
+              <button
+                type="button"
+                @click="insertOrWrap('\n@[youtube](', ')\n', 'https://www.youtube.com/watch?v=YS4e4q9oBaU')"
+                class="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
+              >
+                + YouTube
+              </button>
             </div>
 
             <div class="flex items-center gap-2">
@@ -555,14 +808,26 @@ onMounted(async () => {
             </div>
           </div>
 
-          <!-- Markdown Input Box -->
-          <textarea
-  ref="editorTextarea"
-  v-model="lessonForm.content"
-  spellcheck="false"
-  placeholder="Write lesson explanation and ```go code blocks..."
-  class="min-h-[500px] w-full resize-y overflow-y-auto rounded-lg border border-slate-300 p-3 font-mono text-[13px] leading-6 focus:border-slate-900 focus:outline-none"
-/>
+          <!-- Markdown Input Box with Inline Code Highlight Layer -->
+          <div class="relative min-h-[500px] w-full overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-slate-900">
+            <pre
+              ref="highlightOverlay"
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre-wrap break-words p-3 text-left font-mono text-[13px] leading-6 text-transparent [tab-size:4]"
+              v-html="highlightedTextareaHtml"
+            />
+
+            <textarea
+              ref="editorTextarea"
+              v-model="lessonForm.content"
+              spellcheck="false"
+              placeholder="Write lesson explanation and ```go code blocks..."
+              @keydown.tab.prevent="handleTabKey"
+              @paste="handlePaste"
+              @scroll="syncTextareaScroll"
+              class="relative z-10 min-h-[500px] w-full resize-y overflow-y-auto bg-transparent p-3 text-left font-mono text-[13px] leading-6 text-slate-900 caret-slate-900 [tab-size:4] focus:outline-none"
+            />
+          </div>
         </div>
       </div>
     </div>
