@@ -1,12 +1,11 @@
 package main
 
 import (
+	"amit-webdev-api/internal/config"
+	"amit-webdev-api/internal/routes"
 	"log"
 	"net/http"
-	"amit-webdev-api/internal/routes"
-	"amit-webdev-api/internal/config"
 )
-
 
 func main() {
 	cfg := config.Load()

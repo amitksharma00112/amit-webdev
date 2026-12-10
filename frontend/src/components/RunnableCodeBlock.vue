@@ -45,7 +45,7 @@ watch(
   () => props.code,
   (newCode) => {
     editableCode.value = newCode
-    if (props.autoRun && ['go', 'golang'].includes(props.language)) {
+    if (props.autoRun && ['go', 'golang'].includes((props.language || '').toLowerCase())) {
       runCode()
     }
   }
@@ -84,13 +84,20 @@ async function runCode() {
   }
 }
 
+function handleKeydown(e) {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault()
+    runCode()
+  }
+}
+
 function resetCode() {
   editableCode.value = props.code
   runCode()
 }
 
 onMounted(() => {
-  if (props.autoRun && ['go', 'golang'].includes(props.language)) {
+  if (props.autoRun && ['go', 'golang'].includes((props.language || '').toLowerCase())) {
     runCode()
   }
 })
@@ -133,17 +140,19 @@ onMounted(() => {
       <pre
         ref="preRef"
         aria-hidden="true"
-        class="pointer-events-none m-0 max-h-80 overflow-auto whitespace-pre p-4 font-mono text-[13px] leading-6"
-      ><code class="hljs !bg-transparent !p-0" v-html="highlightedHtml + '\n'" /></pre>
+        class="code-sync-layer pointer-events-none max-h-80 text-slate-100"
+      ><code class="code-text-sync hljs !bg-transparent !p-0" v-html="highlightedHtml + '\n'" /></pre>
 
       <textarea
         ref="textareaRef"
         v-model="editableCode"
         spellcheck="false"
+        autocapitalize="off"
+        autocomplete="off"
+        autocorrect="off"
         @scroll="syncScroll"
-        @keydown.ctrl.enter.prevent="runCode"
-        @keydown.meta.enter.prevent="runCode"
-        class="absolute inset-0 h-full max-h-80 w-full resize-none overflow-auto whitespace-pre border-0 bg-transparent p-4 font-mono text-[13px] leading-6 text-transparent caret-sky-400 selection:bg-sky-500/25 focus:outline-none"
+        @keydown="handleKeydown"
+        class="code-sync-layer absolute inset-0 h-full w-full resize-none border-0 bg-transparent text-transparent caret-sky-400 focus:outline-none"
       />
     </div>
 
@@ -166,3 +175,28 @@ onMounted(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.code-sync-layer {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 13px;
+  line-height: 22px;
+  tab-size: 4;
+  -moz-tab-size: 4;
+  padding: 16px;
+  margin: 0;
+  letter-spacing: 0;
+  white-space: pre;
+  overflow: auto;
+}
+
+.code-text-sync,
+.code-text-sync span {
+  font-family: inherit !important;
+  font-size: inherit !important;
+  line-height: inherit !important;
+  letter-spacing: inherit !important;
+  tab-size: inherit !important;
+  -moz-tab-size: inherit !important;
+}
+</style>

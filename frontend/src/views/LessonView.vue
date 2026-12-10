@@ -26,9 +26,9 @@ watch(() => [route.params.course, route.params.slug], fetchLesson, { immediate: 
         <span class="capitalize">{{ route.params.course }}</span>
       </RouterLink>
 
-      <h1 class="!m-0 !text-xl !font-bold !leading-tight tracking-tight text-slate-900 sm:!text-2xl">
+      <h4 class="!m-0 !text-xl !font-bold !leading-tight tracking-tight text-slate-900 sm:!text-2xl">
         {{ lesson.title }}
-      </h1>
+      </h4>
 
       <div class="flex items-center gap-1.5">
         <RouterLink

@@ -296,7 +296,22 @@ code {
     border-right-color: var(--border);
   }
 }
-
+.lesson-html-content pre {
+  background-color: #0f172a;
+  color: #f8fafc;
+  padding: 0.85rem 1rem;
+  border-radius: 0.65rem;
+  overflow-x: auto;
+  margin: 0.75rem 0;
+}
+.lesson-html-content pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
 
 @import "tailwindcss";
 

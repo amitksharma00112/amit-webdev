@@ -135,24 +135,36 @@ customRenderer.blockquote = function ({ tokens }) {
   `
 }
 
-function parseYouTubeEmbeds(md) {
-  const ytRegex =
-    /@\[youtube\]\((?:https?:\/\/)?(?:www\.)?(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})(?:[^\s)]*)\)/g
+function extractYouTubeId(rawUrl = '') {
+  const str = String(rawUrl).trim()
+  if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str
 
-  return md.replace(ytRegex, (_, videoId) => {
-    return `
-      <div class="my-4 aspect-video w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950 shadow-sm">
-        <iframe
-          class="h-full w-full"
-          src="https://www.youtube.com/embed/${videoId}"
-          title="YouTube video player"
-          loading="lazy"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-          allowfullscreen
-        ></iframe>
-      </div>
-    `
-  })
+  // Direct regex fallback so autolinked/encoded strings don't fail
+  const regexMatch = str.match(
+    /(?:youtu\.be\/|youtube\.com\/(?:watch\?.*v=|embed\/|v\/|shorts\/|live\/))([a-zA-Z0-9_-]{11})/
+  )
+  if (regexMatch?.[1]) return regexMatch[1]
+
+  try {
+    const url = new URL(str)
+    const vParam = url.searchParams.get('v')
+    if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) return vParam
+  } catch {
+    return ''
+  }
+
+  return ''
+}
+
+function parseYouTubeEmbeds(md = '') {
+  return String(md).replace(
+    /@\[youtube\]\(([^)\r\n]+)\)/gi,
+    (fullMatch, rawUrl) => {
+      const videoId = extractYouTubeId(rawUrl)
+      if (!videoId) return fullMatch
+
+return `\n\n<div class="my-4 w-full max-w-md overflow-hidden rounded-xl border border-slate-200 bg-slate-950 shadow-sm"><div class="aspect-video w-full"><iframe class="h-full w-full" src="https://www.youtube.com/embed/${videoId}" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div></div>\n\n`    }
+  )
 }
 
 function renderTokenGroup(tokens) {
@@ -160,10 +172,10 @@ function renderTokenGroup(tokens) {
   return marked.parser(tokens, { renderer: customRenderer })
 }
 
-export function renderSplitMarkdown(rawText) {
-  if (!rawText) return []
+export function renderSplitMarkdown(markdownInput) {
+  if (!markdownInput) return []
 
-  const prepared = parseYouTubeEmbeds(rawText)
+  const prepared = parseYouTubeEmbeds(markdownInput)
   const tokens = marked.lexer(prepared)
 
   const rows = []

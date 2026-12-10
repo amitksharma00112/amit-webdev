@@ -3,6 +3,43 @@ import { computed } from 'vue'
 import { renderSplitMarkdown } from '../utils/markdown'
 import RunnableCodeBlock from './RunnableCodeBlock.vue'
 
+
+function extractYouTubeId(rawUrl = '') {
+  const str = String(rawUrl).trim()
+  if (!str) return ''
+
+  // Direct 11-char ID fallback
+  if (/^[a-zA-Z0-9_-]{11}$/.test(str)) {
+    return str
+  }
+
+  try {
+    const url = new URL(str)
+    const host = url.hostname.replace(/^www\./, '')
+
+    if (host === 'youtu.be') {
+      const id = url.pathname.split('/').filter(Boolean)[0] || ''
+      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : ''
+    }
+
+    if (host.endsWith('youtube.com')) {
+      const vParam = url.searchParams.get('v')
+      if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) return vParam
+
+      const parts = url.pathname.split('/').filter(Boolean)
+      const idx = parts.findIndex((p) => ['embed', 'v', 'shorts', 'live'].includes(p))
+      if (idx !== -1 && parts[idx + 1] && /^[a-zA-Z0-9_-]{11}$/.test(parts[idx + 1])) {
+        return parts[idx + 1]
+      }
+    }
+  } catch {
+    return ''
+  }
+
+  return ''
+}
+
+
 const props = defineProps({
   markdown: {
     type: String,

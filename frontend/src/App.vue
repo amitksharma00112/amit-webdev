@@ -5,14 +5,14 @@
         <RouterLink to="/" class="text-lg font-bold text-slate-900">amit-webdev</RouterLink>
         <div class="flex gap-6 text-sm font-medium text-slate-600">
           <RouterLink to="/" active-class="text-blue-600 font-semibold">Home</RouterLink>
-          <RouterLink to="/learn" active-class="text-blue-600 font-semibold">Learn Go</RouterLink>
+          <RouterLink to="/learn" active-class="text-blue-600 font-semibold">Learn</RouterLink>
           <RouterLink to="/about" active-class="text-blue-600 font-semibold">About</RouterLink>
           <RouterLink to="/contact" active-class="text-blue-600 font-semibold">Contact</RouterLink>
         </div>
       </nav>
     </header>
 
-    <main class="mx-auto max-w-4xl px-6 py-10">
+    <main class="mx-auto max-w-4xl px-3 py-5">
       <RouterView />
     </main>
   </div>
