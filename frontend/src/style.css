@@ -296,3 +296,22 @@ code {
     border-right-color: var(--border);
   }
 }
+
+
+@import "tailwindcss";
+
+@layer base {
+  *,
+  *::before,
+  *::after,
+  ::backdrop,
+  ::file-selector-button {
+    box-sizing: content-box;
+  }
+}
+
+@import "tailwindcss";
+
+@theme {
+  --container-4xl: 75rem; /* default 56rem hota hai; ise badhane se left-right empty space kam hogi */
+}

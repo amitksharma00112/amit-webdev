@@ -1,14 +1,10 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { marked } from 'marked'
+import SplitLessonContent from '../components/SplitLessonContent.vue'
 
 const route = useRoute()
 const lesson = ref(null)
-
-const renderedHtml = computed(() => {
-  return lesson.value?.content ? marked.parse(lesson.value.content) : ''
-})
 
 async function fetchLesson() {
   const { course, slug } = route.params
@@ -20,36 +16,40 @@ watch(() => [route.params.course, route.params.slug], fetchLesson, { immediate: 
 </script>
 
 <template>
-  <article v-if="lesson" class="space-y-6">
-    <div class="border-b border-slate-200 pb-4">
-      <RouterLink :to="`/learn/${route.params.course}`" class="text-sm text-blue-600 hover:underline">
-        ↑ Back to Index
-      </RouterLink>
-      <h1 class="mt-2 text-2xl font-bold text-slate-900">{{ lesson.title }}</h1>
-    </div>
-
-    <div
-      class="space-y-4 leading-relaxed text-slate-700 [&_h2]:mt-6 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:text-slate-900 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-slate-900 [&_pre]:p-4 [&_pre]:text-sm [&_pre]:text-slate-100 [&_ul]:list-disc [&_ul]:pl-6"
-      v-html="renderedHtml"
-    />
-
-    <nav class="flex items-center justify-between border-t border-slate-200 pt-6 text-sm font-medium">
+  <article v-if="lesson" class="mx-auto max-w-6xl space-y-5 text-left">
+    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
       <RouterLink
-        v-if="lesson.prev"
-        :to="`/learn/${route.params.course}/${lesson.prev.slug}`"
-        class="text-blue-600 hover:underline"
+        :to="`/learn/${route.params.course}`"
+        class="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 hover:text-slate-900"
       >
-        ← {{ lesson.prev.title }}
+        <span>←</span>
+        <span class="capitalize">{{ route.params.course }}</span>
       </RouterLink>
-      <span v-else />
 
-      <RouterLink
-        v-if="lesson.next"
-        :to="`/learn/${route.params.course}/${lesson.next.slug}`"
-        class="text-blue-600 hover:underline"
-      >
-        {{ lesson.next.title }} →
-      </RouterLink>
-    </nav>
+      <h1 class="!m-0 !text-xl !font-bold !leading-tight tracking-tight text-slate-900 sm:!text-2xl">
+        {{ lesson.title }}
+      </h1>
+
+      <div class="flex items-center gap-1.5">
+        <RouterLink
+          v-if="lesson.prev"
+          :to="`/learn/${route.params.course}/${lesson.prev.slug}`"
+          title="Previous Lesson"
+          class="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+        >
+          ← Prev
+        </RouterLink>
+        <RouterLink
+          v-if="lesson.next"
+          :to="`/learn/${route.params.course}/${lesson.next.slug}`"
+          title="Next Lesson"
+          class="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+        >
+          Next →
+        </RouterLink>
+      </div>
+    </header>
+
+    <SplitLessonContent :markdown="lesson.content" />
   </article>
 </template>
