@@ -1,5 +1,6 @@
 # Backend binaries & Air tmp
 backend/tmp/
+backend/api
 *.exe
 *.out
 

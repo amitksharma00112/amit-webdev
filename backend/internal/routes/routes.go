@@ -17,7 +17,7 @@ func RegisterRoutes() *http.ServeMux {
 	mux.HandleFunc("GET /api/courses/{course}/{slug}", handlers.GetLesson)
 	mux.HandleFunc("/api/run", handlers.RunCodeHandler)
 
-	http.StripPrefix("/uploads/", http.FileServer(http.Dir(filepath.Join(cfg.ContentDir, "uploads"))))
+	mux.Handle("/uploads/", http.StripPrefix("/uploads/", http.FileServer(http.Dir(filepath.Join(cfg.ContentDir, "uploads")))))
 	adminHandler := handlers.NewAdminHandler(cfg.ContentDir)
 	mux.HandleFunc("/api/admin/upload", adminHandler.AuthMiddleware(adminHandler.UploadImage))
 	mux.HandleFunc("/api/admin/login", adminHandler.Login)

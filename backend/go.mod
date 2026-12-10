@@ -1,3 +1,3 @@
 module amit-webdev-api
 
-go 1.24
+go 1.22
